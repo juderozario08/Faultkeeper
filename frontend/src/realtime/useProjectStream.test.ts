@@ -64,6 +64,42 @@ describe("applyStreamMessage", () => {
     expect(client.getQueryData<Issue>(keys.issue(1))?.status).toBe("resolved");
   });
 
+  it("moves an issue that happened again to the top when sorted by last seen", () => {
+    const client = new QueryClient();
+    const listKey = keys.issueList("acme", "web", filters, null);
+    const newer = issue({ id: 2, last_seen: "2026-11-18T12:00:00Z" });
+    const older = issue({ id: 1, last_seen: "2026-11-18T10:00:00Z" });
+    client.setQueryData<Page<Issue>>(listKey, { next: null, previous: null, results: [newer, older] });
+
+    applyStreamMessage(client, "acme", "web", {
+      type: "issue.updated",
+      issue: issue({ id: 1, times_seen: 2, last_seen: "2026-11-18T13:00:00Z" }),
+    });
+
+    expect(client.getQueryData<Page<Issue>>(listKey)!.results.map((i) => i.id)).toEqual([1, 2]);
+  });
+
+  it("reorders by event count when sorted by events", () => {
+    const client = new QueryClient();
+    const listKey = keys.issueList("acme", "web", { ...filters, sort: "times_seen" }, null);
+    const results = [issue({ id: 2, times_seen: 5 }), issue({ id: 1, times_seen: 3 })];
+    client.setQueryData<Page<Issue>>(listKey, { next: null, previous: null, results });
+
+    applyStreamMessage(client, "acme", "web", { type: "issue.updated", issue: issue({ id: 1, times_seen: 9 }) });
+
+    expect(client.getQueryData<Page<Issue>>(listKey)!.results.map((i) => i.id)).toEqual([1, 2]);
+  });
+
+  it("refetches a later page instead of reordering it", () => {
+    const client = new QueryClient();
+    const pageTwo = keys.issueList("acme", "web", filters, "cursor-2");
+    client.setQueryData<Page<Issue>>(pageTwo, { next: null, previous: "x", results: [issue()] });
+
+    applyStreamMessage(client, "acme", "web", { type: "issue.updated", issue: issue({ times_seen: 2 }) });
+
+    expect(client.getQueryState(pageTwo)?.isInvalidated).toBe(true);
+  });
+
   it("refetches the latest event and tags of an updated issue, not older events", () => {
     const client = new QueryClient();
     client.setQueryData(keys.event(1, "latest"), { id: "a" });

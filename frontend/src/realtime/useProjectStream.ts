@@ -14,21 +14,37 @@ export function applyStreamMessage(client: QueryClient, org: string, project: st
   client.invalidateQueries({ queryKey: keys.tags(incoming.id) });
 
   let found = false;
-  client.setQueriesData<Page<Issue>>({ queryKey: keys.issues(org, project) }, (page) => {
-    if (!page) return page;
-    const results = page.results.map((issue) => {
-      if (issue.id !== incoming.id) return issue;
-      found = true;
-      return { ...issue, ...incoming, stats_24h: bumpSparkline(issue.stats_24h, incoming.times_seen - issue.times_seen) };
-    });
-    return { ...page, results };
-  });
+  for (const [key, page] of client.getQueriesData<Page<Issue>>({ queryKey: keys.issues(org, project) })) {
+    if (!page?.results?.some((issue) => issue.id === incoming.id)) continue;
+    found = true;
+    const [, , , filters, cursor] = key as ReturnType<typeof keys.issueList>;
+    if (cursor) {
+      // A later page: the issue may now belong on an earlier one, so let the server re-page it.
+      client.invalidateQueries({ queryKey: key, exact: true });
+      continue;
+    }
+    const results = page.results.map((issue) =>
+      issue.id !== incoming.id
+        ? issue
+        : { ...issue, ...incoming, stats_24h: bumpSparkline(issue.stats_24h, incoming.times_seen - issue.times_seen) },
+    );
+    // Keep the server's order (sort field descending, then newest id) so an issue that just
+    // happened again moves to the top under "Last seen", or up the list under "Events".
+    const sort = filters?.sort ?? "last_seen";
+    results.sort((a, b) => compareDesc(a[sort], b[sort]) || b.id - a.id);
+    client.setQueryData<Page<Issue>>(key, { ...page, results });
+  }
 
   if (message.type === "issue.created" || !found) {
     // New issue (or one not on screen): let the list refetch with the right filters/sort.
     client.invalidateQueries({ queryKey: keys.issues(org, project) });
   }
   client.invalidateQueries({ queryKey: ["stats", org, project] });
+}
+
+function compareDesc(a: string | number, b: string | number) {
+  if (typeof a === "number" && typeof b === "number") return b - a;
+  return Date.parse(String(b)) - Date.parse(String(a));
 }
 
 function bumpSparkline(series: Issue["stats_24h"], delta: number) {
