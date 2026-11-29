@@ -81,11 +81,14 @@ if ($Reset) {
 function Start-Vite($name, $dir, $port) {
     if (Test-Url "http://localhost:$port/") { Write-Host "$name already running on :$port"; return }
     # Launch fully detached (no inherited console/pipes), so it keeps running after
-    # this window closes and never holds the caller's output open.
+    # this window closes and never holds the caller's output open. ShowWindow 0 hides
+    # its console window; output goes to the log and `make stop` ends it.
     $log = Join-Path $Run "$name.log"
+    $startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
     $result = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
-        CommandLine      = "cmd.exe /c node node_modules\vite\bin\vite.js > `"$log`" 2>&1"
-        CurrentDirectory = (Join-Path $Root $dir)
+        CommandLine               = "cmd.exe /c node node_modules\vite\bin\vite.js > `"$log`" 2>&1"
+        CurrentDirectory          = (Join-Path $Root $dir)
+        ProcessStartupInformation = $startup
     }
     if ($result.ReturnValue -ne 0) { Fail "Could not start $name (code $($result.ReturnValue))" }
     Set-Content -Path (Join-Path $Run "$name.pid") -Value $result.ProcessId
