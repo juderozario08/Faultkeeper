@@ -79,7 +79,7 @@ make run                  # start everything
 make stop                 # stop everything (data is kept)
 ```
 
-`make run` checks prerequisites, starts Docker if needed, installs dependencies on the first run, starts the backend stack and Ollama for Issue Insights (the first run downloads about 5 GB: the Ollama image and the `qwen2.5-coder:3b` model), launches the dashboard and the demo shop, and opens them in your browser. Without `make`, run the scripts directly: `./scripts/start.sh` and `./scripts/stop.sh` (`scripts\start.cmd` and `scripts\stop.cmd` on Windows).
+`make run` checks prerequisites, starts Docker if needed, installs dependencies on the first run, starts the backend stack, sets up Ollama for Issue Insights in the background (the first run downloads about 5 GB, the Ollama image and the `qwen2.5-coder:3b` model, while the demo is already usable; progress in `.run/ai-setup.log`), launches the dashboard and the demo shop, and opens them in your browser. Without `make`, run the scripts directly: `./scripts/start.sh` and `./scripts/stop.sh` (`scripts\start.cmd` and `scripts\stop.cmd` on Windows).
 
 | `make` option | Script flag | Effect |
 |---|---|---|

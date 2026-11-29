@@ -67,32 +67,38 @@ if ($Ai -and (Test-Url "http://localhost:11434/api/tags") -and -not (docker ps -
     $NativeOllama = $true
 }
 
+function Start-Detached($name, $dir, $command) {
+    # Launch fully detached (no inherited console/pipes), so it keeps running after
+    # this window closes and never holds the caller's output open. ShowWindow 0 hides
+    # its console window; output goes to .run\<name>.log and `make stop` ends it.
+    $log = Join-Path $Run "$name.log"
+    $startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
+    $result = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+        CommandLine               = "cmd.exe /c $command > `"$log`" 2>&1"
+        CurrentDirectory          = (Join-Path $Root $dir)
+        ProcessStartupInformation = $startup
+    }
+    if ($result.ReturnValue -ne 0) { Fail "Could not start $name (code $($result.ReturnValue))" }
+    Set-Content -Path (Join-Path $Run "$name.pid") -Value $result.ProcessId
+}
+function Test-Running($name) {
+    $pidFile = Join-Path $Run "$name.pid"
+    if (-not (Test-Path $pidFile)) { return $false }
+    return [bool](Get-Process -Id ([int](Get-Content $pidFile)) -ErrorAction SilentlyContinue)
+}
+
 Step "Starting backend services (Docker)"
-$compose = @("docker", "compose")
-if ($Ai) { $compose += @("--profile", "ai") }
-Invoke-Native ($compose + @("up", "-d", "--build"))
+Invoke-Native @("docker", "compose", "up", "-d", "--build")
+
+# Issue Insights downloads in parallel: the demo starts now, Insights works when the job finishes.
+if (($Ai -or $NativeOllama) -and -not (Test-Running "ai-setup")) {
+    $flag = if ($NativeOllama) { " -Native" } else { "" }
+    Start-Detached "ai-setup" "." "powershell -NoProfile -ExecutionPolicy Bypass -File scripts\ai-setup.ps1$flag"
+}
 Write-Host "Waiting for the API..."
 Wait-Url "http://localhost:8000/api/0/health/" 180 "The API"
 Write-Host "API is healthy"
 
-function Test-Model {
-    try {
-        $tags = Invoke-RestMethod -Uri "http://localhost:11434/api/tags" -TimeoutSec 3
-        return [bool]($tags.models | Where-Object { $_.name -eq $Model -or $_.name -eq "${Model}:latest" })
-    } catch { return $false }
-}
-if ($Ai -or $NativeOllama) {
-    if ($Ai) { Wait-Url "http://localhost:11434/api/tags" 60 "Ollama" }
-    if (Test-Model) {
-        Write-Host "Insights model $Model is already downloaded"
-    } elseif ($Ai) {
-        Step "Downloading the Insights model ($Model), first run only, about 2 GB"
-        Invoke-Native @("docker", "compose", "exec", "-T", "ollama", "ollama", "pull", $Model)
-    } elseif (Get-Command ollama -ErrorAction SilentlyContinue) {
-        Step "Downloading the Insights model ($Model) into your Ollama, first run only"
-        Invoke-Native @("ollama", "pull", $Model)
-    }
-}
 if ($Reset) {
     Step "Clearing demo issues"
     Invoke-Native @("docker", "compose", "exec", "-T", "web", "python", "manage.py", "reset_demo")
@@ -100,18 +106,7 @@ if ($Reset) {
 
 function Start-Vite($name, $dir, $port) {
     if (Test-Url "http://localhost:$port/") { Write-Host "$name already running on :$port"; return }
-    # Launch fully detached (no inherited console/pipes), so it keeps running after
-    # this window closes and never holds the caller's output open. ShowWindow 0 hides
-    # its console window; output goes to the log and `make stop` ends it.
-    $log = Join-Path $Run "$name.log"
-    $startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
-    $result = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
-        CommandLine               = "cmd.exe /c node node_modules\vite\bin\vite.js > `"$log`" 2>&1"
-        CurrentDirectory          = (Join-Path $Root $dir)
-        ProcessStartupInformation = $startup
-    }
-    if ($result.ReturnValue -ne 0) { Fail "Could not start $name (code $($result.ReturnValue))" }
-    Set-Content -Path (Join-Path $Run "$name.pid") -Value $result.ProcessId
+    Start-Detached $name $dir "node node_modules\vite\bin\vite.js"
     Wait-Url "http://localhost:$port/" 60 $name
     Write-Host "$name running on :$port (log: .run\$name.log)"
 }
@@ -120,9 +115,14 @@ Step "Starting the dashboard and the Buggy Shop"
 Start-Vite "dashboard" "frontend" 5173
 Start-Vite "buggy-shop" "demo\buggy-shop" 5174
 
-if (-not $Ai -and -not $NativeOllama) {
-    if (Test-Url "http://localhost:11434/api/tags") { Write-Host "Ollama detected on :11434 (Issue Insights enabled)" }
-    else { Write-Host "Issue Insights is off. Run 'make run' without AI=0 to enable it." }
+if ($Ai -or $NativeOllama) {
+    $last = Get-Content (Join-Path $Run "ai-setup.log") -Tail 1 -ErrorAction SilentlyContinue
+    if ($last -match "ready") { Write-Host "Issue Insights is ready" }
+    else { Write-Host "Issue Insights is being set up in the background; it works once that finishes (progress: .run\ai-setup.log)" }
+} elseif (Test-Url "http://localhost:11434/api/tags") {
+    Write-Host "Ollama detected on :11434 (Issue Insights enabled)"
+} else {
+    Write-Host "Issue Insights is off. Run 'make run' without AI=0 to enable it."
 }
 
 Write-Host ""
@@ -132,7 +132,7 @@ Write-Host "  Buggy Shop  http://localhost:5174   (click 'Break things')"
 Write-Host "  Demo API    http://localhost:5175"
 Write-Host "  Admin       http://localhost:8000/admin/"
 Write-Host ""
-Write-Host "Stop everything with: scripts\stop.cmd"
+Write-Host "Stop everything with: make stop"
 
 if (-not $NoOpen) {
     Start-Process "http://localhost:5174"

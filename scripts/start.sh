@@ -97,28 +97,20 @@ if [ "$AI" = 1 ] && up "http://localhost:11434/api/tags" && [ -z "$(docker ps -q
 fi
 
 step "Starting backend services (Docker)"
-profiles=()
-[ "$AI" = 1 ] && profiles=(--profile ai)
-docker compose ${profiles[@]+"${profiles[@]}"} up -d --build
+docker compose up -d --build
+
+# Issue Insights downloads in parallel: the demo starts now, Insights works when the job finishes.
+running() { [ -f "$RUN/$1.pid" ] && kill -0 "$(cat "$RUN/$1.pid")" 2>/dev/null; }
+if { [ "$AI" = 1 ] || [ "$NATIVE_OLLAMA" = 1 ]; } && ! running ai-setup; then
+  flag=()
+  [ "$NATIVE_OLLAMA" = 1 ] && flag=(--native)
+  nohup bash "$ROOT/scripts/ai-setup.sh" ${flag[@]+"${flag[@]}"} >"$RUN/ai-setup.log" 2>&1 &
+  echo $! >"$RUN/ai-setup.pid"
+fi
 echo "Waiting for the API..."
 wait_for "http://localhost:8000/api/0/health/" 180 "The API"
 echo "API is healthy"
 
-has_model() {
-  curl -fs --max-time 3 "http://localhost:11434/api/tags" | grep -Eq "\"name\": ?\"$MODEL(:latest)?\""
-}
-if [ "$AI" = 1 ] || [ "$NATIVE_OLLAMA" = 1 ]; then
-  [ "$AI" = 1 ] && wait_for "http://localhost:11434/api/tags" 60 "Ollama"
-  if has_model; then
-    echo "Insights model $MODEL is already downloaded"
-  elif [ "$AI" = 1 ]; then
-    step "Downloading the Insights model ($MODEL), first run only, about 2 GB"
-    docker compose exec -T ollama ollama pull "$MODEL"
-  elif command -v ollama >/dev/null 2>&1; then
-    step "Downloading the Insights model ($MODEL) into your Ollama, first run only"
-    ollama pull "$MODEL"
-  fi
-fi
 
 if [ "$RESET" = 1 ]; then
   step "Clearing demo issues"
@@ -141,12 +133,16 @@ step "Starting the dashboard and the Buggy Shop"
 start_vite dashboard frontend 5173
 start_vite buggy-shop demo/buggy-shop 5174
 
-if [ "$AI" = 0 ] && [ "$NATIVE_OLLAMA" = 0 ]; then
-  if up "http://localhost:11434/api/tags"; then
-    echo "Ollama detected on :11434 (Issue Insights enabled)"
+if [ "$AI" = 1 ] || [ "$NATIVE_OLLAMA" = 1 ]; then
+  if tail -n 1 "$RUN/ai-setup.log" 2>/dev/null | grep -q ready; then
+    echo "Issue Insights is ready"
   else
-    echo "Issue Insights is off. Run 'make run' without AI=0 to enable it."
+    echo "Issue Insights is being set up in the background; it works once that finishes (progress: .run/ai-setup.log)"
   fi
+elif up "http://localhost:11434/api/tags"; then
+  echo "Ollama detected on :11434 (Issue Insights enabled)"
+else
+  echo "Issue Insights is off. Run 'make run' without AI=0 to enable it."
 fi
 
 cat <<EOF
@@ -157,7 +153,7 @@ Faultkeeper is running
   Demo API    http://localhost:5175
   Admin       http://localhost:8000/admin/
 
-Stop everything with: ./scripts/stop.sh
+Stop everything with: make stop
 EOF
 
 if [ "$OPEN" = 1 ]; then

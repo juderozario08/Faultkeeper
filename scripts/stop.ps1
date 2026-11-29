@@ -10,12 +10,12 @@ $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 $Run = Join-Path $Root ".run"
 
-foreach ($name in @("dashboard", "buggy-shop")) {
+foreach ($name in @("ai-setup", "dashboard", "buggy-shop")) {
     $pidFile = Join-Path $Run "$name.pid"
     if (Test-Path $pidFile) {
         $id = [int](Get-Content $pidFile)
         if (Get-Process -Id $id -ErrorAction SilentlyContinue) {
-            cmd /c "taskkill /PID $id /T /F >nul 2>&1"  # the whole tree (cmd -> node)
+            cmd /c "taskkill /PID $id /T /F >nul 2>&1"  # the whole tree (cmd -> node or powershell)
             Write-Host "Stopped $name (pid $id)"
         }
         Remove-Item $pidFile -Force

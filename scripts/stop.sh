@@ -25,7 +25,7 @@ for arg in "$@"; do
   esac
 done
 
-for name in dashboard buggy-shop; do
+for name in ai-setup dashboard buggy-shop; do
   pidfile="$ROOT/.run/$name.pid"
   if [ -f "$pidfile" ]; then
     pid="$(cat "$pidfile")"
