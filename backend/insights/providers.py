@@ -108,7 +108,8 @@ class OllamaProvider:
                 models = {m.get("name") for m in json.loads(response.read()).get("models", [])}
         except (urllib.error.URLError, OSError, ValueError):
             return False, (
-                f"Ollama isn't reachable at {self.base_url}. Install it from ollama.com and run "
+                f"Ollama isn't reachable at {self.base_url}. Start the demo with "
+                f"`make run AI=1`, or install it from ollama.com and run "
                 f"`ollama pull {self.model}`."
             )
         wanted = {self.model, f"{self.model}:latest"}

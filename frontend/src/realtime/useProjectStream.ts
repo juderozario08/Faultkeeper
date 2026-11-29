@@ -9,6 +9,9 @@ export type StreamState = "connecting" | "live" | "offline";
 export function applyStreamMessage(client: QueryClient, org: string, project: string, message: StreamMessage) {
   const incoming = message.issue;
   client.setQueryData<Issue>(keys.issue(incoming.id), (old) => (old ? { ...old, ...incoming } : old));
+  // An open issue page shows the latest event and its tags: fetch the new occurrence.
+  client.invalidateQueries({ queryKey: keys.event(incoming.id, "latest") });
+  client.invalidateQueries({ queryKey: keys.tags(incoming.id) });
 
   let found = false;
   client.setQueriesData<Page<Issue>>({ queryKey: keys.issues(org, project) }, (page) => {
@@ -60,14 +63,28 @@ export function useProjectStream(org: string, project: string, projectId: number
         setState("offline");
         if (closed || event.code === 4403) return;
         retry += 1;
-        timer = setTimeout(connect, Math.min(1000 * 2 ** retry, 15000));
+        timer = setTimeout(connect, Math.min(500 * 2 ** retry, 5000));
       };
     };
     connect();
 
+    // Coming back to the tab or the network: reconnect now instead of waiting for the timer.
+    const reconnectNow = () => {
+      if (closed || document.visibilityState !== "visible") return;
+      if (socket && socket.readyState !== WebSocket.CLOSED) return;
+      clearTimeout(timer);
+      connect();
+    };
+    document.addEventListener("visibilitychange", reconnectNow);
+    window.addEventListener("online", reconnectNow);
+    window.addEventListener("focus", reconnectNow);
+
     return () => {
       closed = true;
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", reconnectNow);
+      window.removeEventListener("online", reconnectNow);
+      window.removeEventListener("focus", reconnectNow);
       socket?.close();
     };
   }, [client, org, project, projectId]);

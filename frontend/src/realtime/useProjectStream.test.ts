@@ -63,4 +63,17 @@ describe("applyStreamMessage", () => {
     applyStreamMessage(client, "acme", "web", { type: "issue.updated", issue: issue({ status: "resolved" }) });
     expect(client.getQueryData<Issue>(keys.issue(1))?.status).toBe("resolved");
   });
+
+  it("refetches the latest event and tags of an updated issue, not older events", () => {
+    const client = new QueryClient();
+    client.setQueryData(keys.event(1, "latest"), { id: "a" });
+    client.setQueryData(keys.event(1, "abc123"), { id: "abc123" });
+    client.setQueryData(keys.tags(1), []);
+
+    applyStreamMessage(client, "acme", "web", { type: "issue.updated", issue: issue({ times_seen: 2 }) });
+
+    expect(client.getQueryState(keys.event(1, "latest"))?.isInvalidated).toBe(true);
+    expect(client.getQueryState(keys.tags(1))?.isInvalidated).toBe(true);
+    expect(client.getQueryState(keys.event(1, "abc123"))?.isInvalidated).toBe(false);
+  });
 });
