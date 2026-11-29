@@ -139,3 +139,19 @@ aside {
 .bugs button {
   text-align: left;
 }
+.bugs button small {
+  float: right;
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+#status .where {
+  color: var(--muted);
+}
+.hint a,
+#status a {
+  color: inherit;
+  text-decoration: underline;
+}

@@ -23,13 +23,19 @@
         <button id="checkout" class="primary">Checkout</button>
         <p id="status" role="status"></p>
         <h2>Break things</h2>
+        <p class="hint">
+          Browser bugs appear in the <a href="http://localhost:5173/demo/buggy-shop/issues" target="_blank" rel="noreferrer">Buggy Shop</a>
+          project. API bugs appear there <em>and</em> in
+          <a href="http://localhost:5173/demo/buggy-shop-api/issues" target="_blank" rel="noreferrer">Buggy Shop API</a>
+          (the server-side crash).
+        </p>
         <div class="bugs">
-          <button data-bug="null-price">Add a product with no price</button>
-          <button data-bug="promise">Unhandled promise rejection</button>
-          <button data-bug="reviews">Load reviews for “Mouse” (API bug)</button>
-          <button data-bug="coupon">Checkout with coupon “FREE” (API bug)</button>
-          <button data-bug="stock">Checkout an out-of-stock item (API bug)</button>
-          <button data-bug="message">Log a warning message</button>
+          <button data-bug="null-price">TypeError: product with no price <small>browser</small></button>
+          <button data-bug="promise">Unhandled promise rejection <small>browser</small></button>
+          <button data-bug="message">Log a warning message <small>browser</small></button>
+          <button data-bug="reviews" data-api="true">ZeroDivisionError: reviews for “Mouse” <small>API</small></button>
+          <button data-bug="coupon" data-api="true">KeyError: coupon “FREE” <small>API</small></button>
+          <button data-bug="stock" data-api="true">RuntimeError: out-of-stock checkout <small>API</small></button>
         </div>
       </aside>
     </main>
