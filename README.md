@@ -75,17 +75,21 @@ Full details: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 ```bash
 git clone https://github.com/juderozario08/Faultkeeper.git
 cd Faultkeeper
-./scripts/start.sh        # macOS / Linux
-scripts\start.cmd         # Windows (or double-click it)
+make run                  # start everything
+make stop                 # stop everything (data is kept)
 ```
 
-The start script checks prerequisites, starts Docker if needed, installs dependencies on the first run, starts the backend stack, launches the dashboard and the demo shop, and opens them in your browser. Stop everything with `./scripts/stop.sh` (`scripts\stop.cmd` on Windows); your data is kept.
+`make run` checks prerequisites, starts Docker if needed, installs dependencies on the first run, starts the backend stack, launches the dashboard and the demo shop, and opens them in your browser. Without `make`, run the scripts directly: `./scripts/start.sh` and `./scripts/stop.sh` (`scripts\start.cmd` and `scripts\stop.cmd` on Windows).
 
-| Option | Effect |
-|---|---|
-| `--ai` / `-Ai` | also run Ollama in Docker and pull the Insights model |
-| `--reset` / `-Reset` | clear demo issues after starting |
-| `--no-open` / `-NoOpen` | don't open the browser |
+| `make` option | Script flag | Effect |
+|---|---|---|
+| `AI=1` | `--ai` / `-Ai` | also run Ollama in Docker and pull the Insights model |
+| `RESET=1` | `--reset` / `-Reset` | clear demo issues after starting |
+| `NO_OPEN=1` | `--no-open` / `-NoOpen` | don't open the browser |
+
+Other targets: `make restart`, `make reset` (clear demo issues), `make wipe` (stop and delete the database), `make logs`, `make check`.
+
+In the Buggy Shop, browser bugs appear in the **Buggy Shop** project; API bugs appear there and in **Buggy Shop API** (the server-side crash, linked by a `backend_event_id` tag). Every click is reported, and events go through a same-origin `/tunnel` so ad blockers don't drop them.
 
 | Service | URL |
 |---|---|
