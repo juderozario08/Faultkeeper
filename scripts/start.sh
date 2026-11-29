@@ -89,6 +89,13 @@ for app in frontend demo/buggy-shop; do
   fi
 done
 
+NATIVE_OLLAMA=0
+if [ "$AI" = 1 ] && up "http://localhost:11434/api/tags" && [ -z "$(docker ps -q --filter name=faultkeeper-ollama)" ]; then
+  echo "Using the Ollama already running on :11434 (no container needed)"
+  AI=0
+  NATIVE_OLLAMA=1
+fi
+
 step "Starting backend services (Docker)"
 profiles=()
 [ "$AI" = 1 ] && profiles=(--profile ai)
@@ -97,9 +104,20 @@ echo "Waiting for the API..."
 wait_for "http://localhost:8000/api/0/health/" 180 "The API"
 echo "API is healthy"
 
-if [ "$AI" = 1 ]; then
-  step "Pulling the Insights model ($MODEL), first run can take a few minutes"
-  docker compose exec -T ollama ollama pull "$MODEL"
+has_model() {
+  curl -fs --max-time 3 "http://localhost:11434/api/tags" | grep -Eq "\"name\": ?\"$MODEL(:latest)?\""
+}
+if [ "$AI" = 1 ] || [ "$NATIVE_OLLAMA" = 1 ]; then
+  [ "$AI" = 1 ] && wait_for "http://localhost:11434/api/tags" 60 "Ollama"
+  if has_model; then
+    echo "Insights model $MODEL is already downloaded"
+  elif [ "$AI" = 1 ]; then
+    step "Downloading the Insights model ($MODEL), first run only, about 2 GB"
+    docker compose exec -T ollama ollama pull "$MODEL"
+  elif command -v ollama >/dev/null 2>&1; then
+    step "Downloading the Insights model ($MODEL) into your Ollama, first run only"
+    ollama pull "$MODEL"
+  fi
 fi
 
 if [ "$RESET" = 1 ]; then
@@ -123,11 +141,11 @@ step "Starting the dashboard and the Buggy Shop"
 start_vite dashboard frontend 5173
 start_vite buggy-shop demo/buggy-shop 5174
 
-if [ "$AI" = 0 ]; then
+if [ "$AI" = 0 ] && [ "$NATIVE_OLLAMA" = 0 ]; then
   if up "http://localhost:11434/api/tags"; then
     echo "Ollama detected on :11434 (Issue Insights enabled)"
   else
-    echo "Tip: install Ollama (https://ollama.com) and run 'ollama pull $MODEL' to enable Issue Insights."
+    echo "Issue Insights is off. Run 'make run' without AI=0 to enable it."
   fi
 fi
 

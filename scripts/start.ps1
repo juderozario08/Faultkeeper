@@ -61,6 +61,12 @@ foreach ($app in @("frontend", "demo\buggy-shop")) {
     } else { Write-Host "${app}: already installed" }
 }
 
+if ($Ai -and (Test-Url "http://localhost:11434/api/tags") -and -not (docker ps -q --filter "name=faultkeeper-ollama")) {
+    Write-Host "Using the Ollama already running on :11434 (no container needed)"
+    $Ai = $false
+    $NativeOllama = $true
+}
+
 Step "Starting backend services (Docker)"
 $compose = @("docker", "compose")
 if ($Ai) { $compose += @("--profile", "ai") }
@@ -69,9 +75,23 @@ Write-Host "Waiting for the API..."
 Wait-Url "http://localhost:8000/api/0/health/" 180 "The API"
 Write-Host "API is healthy"
 
-if ($Ai) {
-    Step "Pulling the Insights model ($Model), first run can take a few minutes"
-    Invoke-Native @("docker", "compose", "exec", "-T", "ollama", "ollama", "pull", $Model)
+function Test-Model {
+    try {
+        $tags = Invoke-RestMethod -Uri "http://localhost:11434/api/tags" -TimeoutSec 3
+        return [bool]($tags.models | Where-Object { $_.name -eq $Model -or $_.name -eq "${Model}:latest" })
+    } catch { return $false }
+}
+if ($Ai -or $NativeOllama) {
+    if ($Ai) { Wait-Url "http://localhost:11434/api/tags" 60 "Ollama" }
+    if (Test-Model) {
+        Write-Host "Insights model $Model is already downloaded"
+    } elseif ($Ai) {
+        Step "Downloading the Insights model ($Model), first run only, about 2 GB"
+        Invoke-Native @("docker", "compose", "exec", "-T", "ollama", "ollama", "pull", $Model)
+    } elseif (Get-Command ollama -ErrorAction SilentlyContinue) {
+        Step "Downloading the Insights model ($Model) into your Ollama, first run only"
+        Invoke-Native @("ollama", "pull", $Model)
+    }
 }
 if ($Reset) {
     Step "Clearing demo issues"
@@ -100,9 +120,9 @@ Step "Starting the dashboard and the Buggy Shop"
 Start-Vite "dashboard" "frontend" 5173
 Start-Vite "buggy-shop" "demo\buggy-shop" 5174
 
-if (-not $Ai) {
+if (-not $Ai -and -not $NativeOllama) {
     if (Test-Url "http://localhost:11434/api/tags") { Write-Host "Ollama detected on :11434 (Issue Insights enabled)" }
-    else { Write-Host "Tip: install Ollama (https://ollama.com) and run 'ollama pull $Model' to enable Issue Insights." }
+    else { Write-Host "Issue Insights is off. Run 'make run' without AI=0 to enable it." }
 }
 
 Write-Host ""

@@ -79,11 +79,11 @@ make run                  # start everything
 make stop                 # stop everything (data is kept)
 ```
 
-`make run` checks prerequisites, starts Docker if needed, installs dependencies on the first run, starts the backend stack, launches the dashboard and the demo shop, and opens them in your browser. Without `make`, run the scripts directly: `./scripts/start.sh` and `./scripts/stop.sh` (`scripts\start.cmd` and `scripts\stop.cmd` on Windows).
+`make run` checks prerequisites, starts Docker if needed, installs dependencies on the first run, starts the backend stack and Ollama for Issue Insights (the first run downloads about 5 GB: the Ollama image and the `qwen2.5-coder:3b` model), launches the dashboard and the demo shop, and opens them in your browser. Without `make`, run the scripts directly: `./scripts/start.sh` and `./scripts/stop.sh` (`scripts\start.cmd` and `scripts\stop.cmd` on Windows).
 
 | `make` option | Script flag | Effect |
 |---|---|---|
-| `AI=1` | `--ai` / `-Ai` | also run Ollama in Docker and pull the Insights model |
+| `AI=0` | (omit `--ai` / `-Ai`) | skip Ollama; Issue Insights is off |
 | `RESET=1` | `--reset` / `-Reset` | clear demo issues after starting |
 | `NO_OPEN=1` | `--no-open` / `-NoOpen` | don't open the browser |
 
@@ -100,7 +100,7 @@ In the Buggy Shop, browser bugs appear in the **Buggy Shop** project; API bugs a
 
 Sign in with `admin@faultkeeper.local` / `faultkeeper` (local demo account created by `seed_demo`). Reset demo data any time with `docker compose exec web python manage.py reset_demo`.
 
-Optional: install [Ollama](https://ollama.com) natively to enable Issue Insights (GPU-accelerated on Apple Silicon and Windows).
+If [Ollama](https://ollama.com) is already installed and running natively (GPU-accelerated on Apple Silicon and Windows), `make run` uses it instead of the container.
 
 ## Checks
 
