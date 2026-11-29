@@ -114,10 +114,13 @@ else:
     CACHES = {
         "default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": REDIS_URL}
     }
+    # channels_redis waits for messages with a 5 s blocking pop. redis-py 8 defaults
+    # socket_timeout to 5 s too, so every idle WebSocket hit a read timeout and closed.
+    # The socket timeout must stay longer than the blocking pop.
     CHANNEL_LAYERS = {
         "default": {
             "BACKEND": "channels_redis.core.RedisChannelLayer",
-            "CONFIG": {"hosts": [REDIS_URL]},
+            "CONFIG": {"hosts": [{"address": REDIS_URL, "socket_timeout": 15}]},
         }
     }
 
