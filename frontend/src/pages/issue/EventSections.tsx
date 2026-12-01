@@ -95,15 +95,18 @@ export function TagsPanel({ tags }: { tags: TagSummary[] }) {
   return (
     <Panel>
       <PanelHeader>Tags</PanelHeader>
-      <PanelBody style={{ display: "grid", gap: 12 }}>
+      <PanelBody style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
         {tags.map((tag) => {
           const top = tag.top[0];
           const share = top ? Math.round((top.count / tag.total) * 100) : 0;
           return (
-            <div key={tag.key}>
+            <div key={tag.key} style={{ minWidth: 0 }}>
               <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontSize: 12.5 }}>
-                <span style={{ color: color.textMuted }}>{tag.key}</span>
-                <span style={{ color: color.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={top?.value}>
+                <span style={{ color: color.textMuted, flexShrink: 0 }}>{tag.key}</span>
+                <span
+                  style={{ minWidth: 0, color: color.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                  title={top?.value}
+                >
                   {top?.value} <Subtle>{share}%</Subtle>
                 </span>
               </div>
